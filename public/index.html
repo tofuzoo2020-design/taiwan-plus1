@@ -1,5 +1,1157 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
-<head><meta charset="UTF-8"><title>厝邊頭尾 +1</title></head>
-<body><h1>厝邊頭尾 +1 測試頁，佈署成功！</h1></body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>厝邊頭尾 +1｜全台台派戰情室</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    @keyframes ticker-scroll {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+    .ticker-track {
+      display: flex;
+      width: max-content;
+      animation: ticker-scroll 36s linear infinite;
+    }
+    .ticker-track:hover {
+      animation-play-state: paused;
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.9); opacity: 0.9; }
+      70% { transform: scale(1.8); opacity: 0; }
+      100% { transform: scale(1.8); opacity: 0; }
+    }
+    .live-dot::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background: #ef4444;
+      animation: pulse-ring 1.6s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+    .county-path {
+      transition: fill 0.2s ease, stroke 0.2s ease, filter 0.2s ease;
+      cursor: pointer;
+    }
+    .county-path:hover {
+      filter: brightness(1.08);
+      stroke: #0f172a;
+      stroke-width: 1.5px;
+    }
+    .county-path.selected {
+      stroke: #f59e0b;
+      stroke-width: 2.2px;
+      filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.45));
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 1. 頂部開票戰情列 (Sticky Top Bar) -->
+  <header class="sticky top-0 z-40 bg-slate-950 text-white shadow-lg border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 bg-red-600/20 border border-red-500/40 px-2.5 py-1 rounded-full">
+          <span class="relative inline-block w-2.5 h-2.5 rounded-full bg-red-500 live-dot"></span>
+          <span class="text-xs font-bold tracking-wider text-red-400">LIVE 開票中</span>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-black tracking-tight flex items-center gap-2">
+            <span>厝邊頭尾 +1</span>
+            <span class="hidden md:inline-block text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded">原型展示・模擬數據</span>
+          </h1>
+          <p class="text-xs text-slate-400 hidden sm:block">全台 368 鄉鎮市區即時集結戰情室</p>
+        </div>
+      </div>
+
+      <!-- Total Tally Centerpiece -->
+      <div class="flex items-center gap-4 sm:gap-6 bg-slate-900/90 border border-slate-800 px-4 py-2 rounded-xl">
+        <div>
+          <div class="text-[11px] text-slate-400 font-medium">全台累計台派總人數</div>
+          <div class="flex items-baseline gap-2.5">
+            <span id="global-total" class="text-2xl sm:text-3xl font-black text-emerald-400 tabular-nums tracking-tight">128,450</span>
+            <span id="global-today-badge" class="inline-flex items-center gap-0.5 text-xs font-bold bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-md tabular-nums">
+              ▲ 今日 +3,284
+            </span>
+          </div>
+        </div>
+        <div class="hidden md:block h-8 w-px bg-slate-800"></div>
+        <div class="hidden md:block">
+          <div class="text-[11px] text-slate-400 font-medium">已點亮鄉鎮區</div>
+          <div class="text-lg font-extrabold text-amber-400 tabular-nums">
+            <span id="lit-districts-count">318</span> <span class="text-xs text-slate-400 font-normal">/ 368 區</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="flex items-center gap-2">
+        <button id="toggle-sim-btn" type="button" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          <span id="sim-indicator" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="sim-label">即時模擬：開</span>
+        </button>
+        <button id="open-checkin-btn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-[#06C755] hover:bg-[#05b34c] text-white shadow-md shadow-emerald-950/50 transition active:scale-95">
+          <i data-lucide="message-circle" class="w-4 h-4"></i>
+          <span id="checkin-btn-text">LINE 登入報到 +1</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 即時開票跑馬燈 -->
+    <div class="bg-slate-900 border-t border-slate-800/80 overflow-hidden py-1.5">
+      <div class="max-w-7xl mx-auto px-4 flex items-center gap-3">
+        <span class="shrink-0 text-[11px] font-bold bg-amber-500 text-slate-950 px-2 py-0.5 rounded uppercase tracking-wider">即時動態</span>
+        <div class="overflow-hidden flex-1 relative">
+          <div id="live-ticker" class="ticker-track text-xs text-slate-300 gap-8 items-center whitespace-nowrap">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Milestone Broadcast Toast -->
+  <div id="milestone-banner" class="hidden fixed top-28 left-1/2 -translate-x-1/2 z-50 bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-slate-950 px-5 py-2.5 rounded-full shadow-2xl border-2 border-white font-black text-sm flex items-center gap-2 animate-bounce">
+    <i data-lucide="sparkles" class="w-4 h-4"></i>
+    <span id="milestone-text">恭喜突破里程碑！</span>
+  </div>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl w-full mx-auto px-4 py-6 space-y-6 flex-1">
+
+    <!-- 距離下次總統大選倒數橫幅 -->
+    <section class="bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 text-white rounded-2xl p-4 sm:px-6 sm:py-4 shadow-md border border-slate-700/80 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center shrink-0">
+          <i data-lucide="calendar-clock" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h2 class="text-sm sm:text-base font-black tracking-tight text-white">距離 2028 第 17 任總統大選倒數</h2>
+            <span class="text-[10px] font-semibold bg-slate-700/80 text-slate-300 px-2 py-0.5 rounded-full">預計 2028/01 投票・待中選會公告</span>
+          </div>
+          <p class="text-xs text-slate-300 mt-0.5">以預估投票日 2028 年 1 月 15 日 08:00 計算，把握每一天串聯同溫層</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3 tabular-nums">
+        <div class="bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-1.5 text-center min-w-[60px]">
+          <div id="cd-days" class="text-xl sm:text-2xl font-black text-amber-400 leading-tight">---</div>
+          <div class="text-[10px] text-slate-400">天</div>
+        </div>
+        <span class="text-slate-500 font-bold">:</span>
+        <div class="bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-1.5 text-center min-w-[52px]">
+          <div id="cd-hours" class="text-xl sm:text-2xl font-black text-white leading-tight">--</div>
+          <div class="text-[10px] text-slate-400">時</div>
+        </div>
+        <span class="text-slate-500 font-bold">:</span>
+        <div class="bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-1.5 text-center min-w-[52px]">
+          <div id="cd-mins" class="text-xl sm:text-2xl font-black text-white leading-tight">--</div>
+          <div class="text-[10px] text-slate-400">分</div>
+        </div>
+        <span class="text-slate-500 font-bold">:</span>
+        <div class="bg-slate-950/70 border border-slate-700 rounded-xl px-3 py-1.5 text-center min-w-[52px]">
+          <div id="cd-secs" class="text-xl sm:text-2xl font-black text-emerald-400 leading-tight">--</div>
+          <div class="text-[10px] text-slate-400">秒</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 核心數據儀表板 (KPI & 趨勢區) -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- 14日新增趨勢圖 -->
+      <div class="lg:col-span-7 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="trending-up" class="w-4 h-4 text-emerald-600"></i>
+              每日台派集結新增趨勢（近 14 日）
+            </h2>
+            <p class="text-xs text-slate-500">每次按下「+1」，今日長條圖會即時往上累加</p>
+          </div>
+          <div class="flex items-center gap-3 text-xs">
+            <span class="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
+              昨日新增：2,918 人
+            </span>
+          </div>
+        </div>
+        <div class="relative h-56 w-full">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- 今日成長冠軍榜 & 覆蓋率 -->
+      <div class="lg:col-span-5 flex flex-col gap-5">
+        <!-- 覆蓋率進度卡片 -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <i data-lucide="map-pin" class="w-4 h-4 text-amber-500"></i>
+              全台 368 鄉鎮市區點亮進度
+            </h2>
+            <span id="coverage-pct" class="text-sm font-black text-emerald-600 tabular-nums">86.4%</span>
+          </div>
+          <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden mb-2">
+            <div id="coverage-bar" class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-500" style="width: 86.4%"></div>
+          </div>
+          <div class="flex justify-between text-xs text-slate-500">
+            <span>已集結 318 個鄉鎮市區</span>
+            <span>目標：368 區全島點亮</span>
+          </div>
+        </div>
+
+        <!-- 今日飆升榜 Top 3 -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex-1">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <i data-lucide="flame" class="w-4 h-4 text-orange-500"></i>
+              今日成長冠軍榜 Top 3
+            </h2>
+            <span class="text-[11px] text-slate-400">點擊可快速篩選該區</span>
+          </div>
+          <div id="top-surge-list" class="space-y-2.5">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 雙欄聯動主視覺：互動台灣地圖 × 各區即時開票牆 -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- 左側：台灣 22 縣市互動熱力地圖 -->
+      <div class="lg:col-span-5 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="compass" class="w-4 h-4 text-emerald-600"></i>
+              台灣縣市熱力地圖
+            </h2>
+            <p class="text-xs text-slate-500">點擊縣市可篩選右側鄉鎮開票卡片</p>
+          </div>
+          <button id="reset-map-btn" type="button" class="hidden text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 rounded-lg transition">
+            顯示全台
+          </button>
+        </div>
+
+        <div id="map-container" class="relative w-full h-[440px] bg-slate-50 rounded-xl border border-slate-100 overflow-hidden flex items-center justify-center">
+          <div id="map-loading" class="text-xs text-slate-400 flex flex-col items-center gap-2">
+            <div class="w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+            <span>載入台灣縣市向量圖資中...</span>
+          </div>
+          <svg id="taiwan-map" class="w-full h-full hidden"></svg>
+          <!-- Map Hover Tooltip -->
+          <div id="map-tooltip" class="hidden pointer-events-none absolute z-20 bg-slate-900/95 text-white text-xs rounded-lg px-3 py-2 shadow-xl border border-slate-700">
+          </div>
+        </div>
+
+        <!-- Legend -->
+        <div class="mt-3 flex items-center justify-between text-[11px] text-slate-500">
+          <span>熱度：少</span>
+          <div class="flex items-center gap-1 flex-1 mx-3">
+            <span class="h-2 flex-1 rounded-l bg-[#d1fae5]"></span>
+            <span class="h-2 flex-1 bg-[#6ee7b7]"></span>
+            <span class="h-2 flex-1 bg-[#10b981]"></span>
+            <span class="h-2 flex-1 bg-[#059669]"></span>
+            <span class="h-2 flex-1 rounded-r bg-[#065f46]"></span>
+          </div>
+          <span>多（累計人數）</span>
+        </div>
+      </div>
+
+      <!-- 右側：各區即時開票卡片牆 -->
+      <div class="lg:col-span-7 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="layout-grid" class="w-4 h-4 text-emerald-600"></i>
+              各區即時開票牆
+              <span id="selected-county-pill" class="hidden text-xs font-bold bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full"></span>
+            </h2>
+            <p class="text-xs text-slate-500">顯示各鄉鎮市區累計台派人數、今日新增與鄰居打氣話</p>
+          </div>
+          <button id="open-share-btn" type="button" class="inline-flex items-center gap-1.5 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white px-3 py-2 rounded-lg transition">
+            <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+            生成 Threads 戰報圖卡
+          </button>
+        </div>
+
+        <!-- Filters -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-4">
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="search-input" type="text" placeholder="搜尋鄉鎮市區（如：大里、板橋）" class="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <select id="county-filter" class="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="ALL">全部 22 縣市</option>
+          </select>
+          <select id="sort-select" class="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="total">排序：總人數由高到低</option>
+            <option value="today">排序：今日新增最多</option>
+            <option value="pct">排序：選票佔比最高</option>
+          </select>
+        </div>
+
+        <!-- District Cards Grid -->
+        <div id="district-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[460px] overflow-y-auto pr-1">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 mt-8">
+    <div class="max-w-7xl mx-auto px-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+      <span>厝邊頭尾 +1｜開票式台派數據儀表板原型（畫面數字為模擬展示資料）</span>
+      <span>防灌水設計概念：LINE Login 單一帳號綁定單一戶籍地</span>
+    </div>
+  </footer>
+
+  <!-- Modal 1: 模擬 LINE 登入與戶籍地報到 -->
+  <div id="checkin-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 relative">
+      <button id="close-checkin-modal" type="button" class="absolute right-4 top-4 text-slate-400 hover:text-slate-700">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+
+      <div class="flex items-center gap-2.5 mb-4">
+        <div class="w-9 h-9 rounded-xl bg-[#06C755] text-white flex items-center justify-center">
+          <i data-lucide="message-circle" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 class="text-base font-black text-slate-900">LINE 登入報到 +1</h3>
+          <p class="text-xs text-slate-500">一帳號限綁定一區，為你的戶籍地衝聲量</p>
+        </div>
+      </div>
+
+      <form id="checkin-form" class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">1. 選擇戶籍縣市</label>
+          <select id="modal-county" required class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">2. 選擇鄉鎮市區</label>
+          <select id="modal-district" required class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">3. 留給同區鄰居的一句話（選填）</label>
+          <input id="modal-cheer" type="text" maxlength="40" placeholder="例如：原來這區也有這麼多自己人！一起加油" class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div class="bg-emerald-50 border border-emerald-200/80 rounded-xl p-3 text-xs text-emerald-800">
+          隱私保護：僅計入該區總人數並匿名顯示打氣留言，不會公開你的 LINE 名稱或個資。
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-[#06C755] hover:bg-[#05b34c] text-white font-bold text-sm shadow-md transition active:scale-[0.99]">
+          確認登入並為此區 +1
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 2: Threads 認親圖卡與每日戰報 -->
+  <div id="share-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 relative">
+      <button id="close-share-modal" type="button" class="absolute right-4 top-4 text-slate-400 hover:text-slate-700">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+
+      <h3 class="text-base font-black text-slate-900 mb-1">Threads 認親戰報圖卡</h3>
+      <p class="text-xs text-slate-500 mb-4">複製文案或下載 PNG 圖卡，馬上到脆上號召鄰居來 +1</p>
+
+      <!-- Preview Card -->
+      <div id="share-card-preview" class="rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950 text-white p-5 border border-emerald-500/30 shadow-lg mb-4">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2.5 py-0.5 rounded-full">厝邊頭尾 +1 戰報</span>
+          <span class="text-[11px] text-slate-400 tabular-nums" id="card-date">2026/12/02</span>
+        </div>
+        <div class="text-xs text-slate-300 mb-1" id="card-subtitle">全台累計已集結</div>
+        <div class="text-3xl font-black text-emerald-400 tabular-nums mb-3" id="card-main-stat">128,450 人</div>
+        <div class="bg-white/10 rounded-xl p-3 text-xs space-y-1">
+          <div class="font-bold text-amber-300" id="card-highlight">🔥 台中市大里區｜累計 1,420 人（今日 +48）</div>
+          <div class="text-slate-200" id="card-quote">「原來我這區有這麼多台派鄰居！」</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="copy-threads-btn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          <span id="copy-btn-label">複製 Threads 文案</span>
+        </button>
+        <button id="download-card-btn" type="button" class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          <span>下載戰報 PNG</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl border border-slate-700"></div>
+
+  <script>
+    // ★ 上線設定：請把下面這行引號內的文字，換成你的 LINE Channel ID（純數字）
+    const LINE_CHANNEL_ID = '2012921132';
+    const isProductionConfigured = () => LINE_CHANNEL_ID && !LINE_CHANNEL_ID.includes('換成你的');
+
+    // --- 台灣各縣市與代表鄉鎮市區基礎資料 ---
+    const initialDistricts = [
+      { id: 'tp-daan', county: '臺北市', name: '大安區', total: 4620, today: 142, voters: 245000, cheer: '大安區報到！原來隔壁巷子就有這麼多脆友' },
+      { id: 'tp-xinyi', county: '臺北市', name: '信義區', total: 3510, today: 98, voters: 185000, cheer: '信義區台派集結中，大家一起點亮！' },
+      { id: 'tp-shilin', county: '臺北市', name: '士林區', total: 3890, today: 115, voters: 230000, cheer: '士林人 +1，今天也要元氣滿滿' },
+      { id: 'tp-neihu', county: '臺北市', name: '內湖區', total: 4120, today: 126, voters: 235000, cheer: '內科工程師午休來報到一個！' },
+      { id: 'nt-banqiao', county: '新北市', name: '板橋區', total: 6480, today: 215, voters: 455000, cheer: '板橋大票倉報到，目標破七千！' },
+      { id: 'nt-zhonghe', county: '新北市', name: '中和區', total: 4230, today: 134, voters: 342000, cheer: '中和其實超多自己人，別再覺得孤單了' },
+      { id: 'nt-sanchong', county: '新北市', name: '三重區', total: 5190, today: 168, voters: 325000, cheer: '三重埔台派站出來！' },
+      { id: 'nt-xinzhuang', county: '新北市', name: '新莊區', total: 4870, today: 149, voters: 348000, cheer: '下新莊報到，今天帶家人一起 +1' },
+      { id: 'ty-taoyuan', county: '桃園市', name: '桃園區', total: 4920, today: 188, voters: 372000, cheer: '桃園區衝呀！每日新增不能輸' },
+      { id: 'ty-zhongli', county: '桃園市', name: '中壢區', total: 4150, today: 164, voters: 345000, cheer: '中壢人低調報到，我們其實很多！' },
+      { id: 'hc-east', county: '新竹市', name: '東區', total: 3680, today: 152, voters: 175000, cheer: '竹科新住民報到，護國神山守護台灣' },
+      { id: 'hs-zhubei', county: '新竹縣', name: '竹北市', total: 3240, today: 139, voters: 162000, cheer: '竹北年輕爸媽 +1，為了下一代' },
+      { id: 'ml-miaoli', county: '苗栗縣', name: '苗栗市', total: 960, today: 42, voters: 72000, cheer: '艱困選區不孤單！苗栗人報到' },
+      { id: 'tc-dali', county: '臺中市', name: '大里區', total: 2480, today: 94, voters: 172000, cheer: '大里人報到！原來這區有這麼多自己人' },
+      { id: 'tc-xitun', county: '臺中市', name: '西屯區', total: 3890, today: 141, voters: 192000, cheer: '西屯區繼續往上衝，距離四千不遠了' },
+      { id: 'tc-beitun', county: '臺中市', name: '北屯區', total: 4110, today: 156, voters: 242000, cheer: '北屯人口多，台派也超多！' },
+      { id: 'ch-changhua', county: '彰化縣', name: '彰化市', total: 2740, today: 89, voters: 188000, cheer: '彰化市肉圓加辣 +1' },
+      { id: 'ntc-caotun', county: '南投縣', name: '草屯鎮', total: 1120, today: 38, voters: 81000, cheer: '草屯報到，南投也需要更多聲音' },
+      { id: 'yl-douliu', county: '雲林縣', name: '斗六市', total: 1480, today: 52, voters: 88000, cheer: '雲林斗六人返鄉報到！' },
+      { id: 'cy-east', county: '嘉義市', name: '東區', total: 2150, today: 76, voters: 98000, cheer: '民主聖地嘉義人報到！' },
+      { id: 'cyc-minxiong', county: '嘉義縣', name: '民雄鄉', total: 1390, today: 47, voters: 59000, cheer: '民雄鳳梨田旁報到 +1' },
+      { id: 'tn-east', county: '臺南市', name: '東區', total: 5420, today: 174, voters: 152000, cheer: '台南東區全糖台派報到！' },
+      { id: 'tn-yongkang', county: '臺南市', name: '永康區', total: 5890, today: 192, voters: 194000, cheer: '永康衝第一，今天再拉三個鄰居' },
+      { id: 'kh-zuoying', county: '高雄市', name: '左營區', total: 4980, today: 167, voters: 164000, cheer: '左營報到，高雄大港精神永在！' },
+      { id: 'kh-fengshan', county: '高雄市', name: '鳳山區', total: 6120, today: 204, voters: 295000, cheer: '鳳山人報到，破六千大關啦！' },
+      { id: 'kh-sanmin', county: '高雄市', name: '三民區', total: 5760, today: 181, voters: 278000, cheer: '三民區超暖，同溫層厚到不行' },
+      { id: 'pt-pingtung', county: '屏東縣', name: '屏東市', total: 2890, today: 92, voters: 162000, cheer: '國境之南屏東報到，一起點亮！' },
+      { id: 'il-luodong', county: '宜蘭縣', name: '羅東鎮', total: 1840, today: 64, voters: 58000, cheer: '羅東人報到，守護宜蘭民主魂' },
+      { id: 'hl-hualien', county: '花蓮縣', name: '花蓮市', total: 1290, today: 58, voters: 82000, cheer: '花蓮不孤單，每一票都很珍貴！' },
+      { id: 'tt-taitung', county: '臺東縣', name: '台東市', total: 1080, today: 41, voters: 85000, cheer: '台東看海台派報到 +1' },
+      { id: 'ph-magong', county: '澎湖縣', name: '馬公市', total: 820, today: 29, voters: 53000, cheer: '離島澎湖馬公報到！' },
+      { id: 'km-jincheng', county: '金門縣', name: '金城鎮', total: 340, today: 15, voters: 36000, cheer: '金門也有台派，默默守護台灣' },
+      { id: 'lc-nangan', county: '連江縣', name: '南竿鄉', total: 120, today: 6, voters: 6500, cheer: '馬祖南竿報到，離台灣本島很近的心' }
+    ];
+
+    const state = {
+      districts: initialDistricts.map(d => ({ ...d })),
+      globalTotal: 128450,
+      globalToday: 3284,
+      litCount: 318,
+      selectedCounty: 'ALL',
+      searchQuery: '',
+      sortBy: 'total',
+      userCheckin: null, // { county, districtName, rank, cheer }
+      pendingLineCode: null,
+      simEnabled: true,
+      dailyTrend: [
+        { date: '11/19', count: 1420 },
+        { date: '11/20', count: 1680 },
+        { date: '11/21', count: 1540 },
+        { date: '11/22', count: 2190 },
+        { date: '11/23', count: 2850 },
+        { date: '11/24', count: 2410 },
+        { date: '11/25', count: 1980 },
+        { date: '11/26', count: 2240 },
+        { date: '11/27', count: 2630 },
+        { date: '11/28', count: 3120 },
+        { date: '11/29', count: 3580 },
+        { date: '11/30', count: 2790 },
+        { date: '12/01', count: 2918 },
+        { date: '12/02 (今)', count: 3284 }
+      ],
+      tickerItems: [
+        '剛剛｜臺中市大里區 +1（累計 2,480 人）',
+        '12 秒前｜高雄市鳳山區突破 6,100 人大關！',
+        '25 秒前｜新北市板橋區 +1（今日 +215）',
+        '41 秒前｜花蓮縣花蓮市 +1：「花蓮不孤單，每一票都很珍貴！」',
+        '58 秒前｜新竹市東區 +1（累計 3,680 人）',
+        '1 分鐘前｜臺南市永康區 +1（今日成長暫居全台前二）'
+      ]
+    };
+
+    // Normalize county names between TopoJSON ("台北市" vs "臺北市")
+    function normCounty(name) {
+      return (name || '').replace(/台/g, '臺');
+    }
+
+    function formatNum(n) {
+      return Number(n).toLocaleString('zh-TW');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    function showMilestone(msg) {
+      const banner = document.getElementById('milestone-banner');
+      document.getElementById('milestone-text').textContent = msg;
+      banner.classList.remove('hidden');
+      clearTimeout(window.__milestoneTimer);
+      window.__milestoneTimer = setTimeout(() => banner.classList.add('hidden'), 4200);
+    }
+
+    // --- Chart.js 每日新增趨勢圖 ---
+    let trendChartInstance = null;
+    function initTrendChart() {
+      const ctx = document.getElementById('trendChart').getContext('2d');
+      trendChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: state.dailyTrend.map(d => d.date),
+          datasets: [{
+            label: '每日新增報到人數',
+            data: state.dailyTrend.map(d => d.count),
+            backgroundColor: state.dailyTrend.map((_, i) =>
+              i === state.dailyTrend.length - 1 ? '#10b981' : '#cbd5e1'
+            ),
+            hoverBackgroundColor: '#059669',
+            borderRadius: 6,
+            borderSkipped: false
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (c) => ` 新增 ${formatNum(c.parsed.y)} 人`
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { font: { size: 11 } }
+            },
+            y: {
+              beginAtZero: true,
+              grid: { color: '#f1f5f9' },
+              ticks: { font: { size: 11 } }
+            }
+          }
+        }
+      });
+    }
+
+    function updateTrendChart() {
+      if (!trendChartInstance) return;
+      state.dailyTrend[state.dailyTrend.length - 1].count = state.globalToday;
+      trendChartInstance.data.datasets[0].data = state.dailyTrend.map(d => d.count);
+      trendChartInstance.update('none');
+    }
+
+    // --- 渲染頂部戰情數字與跑馬燈 ---
+    function renderHeaderStats() {
+      document.getElementById('global-total').textContent = formatNum(state.globalTotal);
+      document.getElementById('global-today-badge').textContent = `▲ 今日 +${formatNum(state.globalToday)}`;
+      document.getElementById('lit-districts-count').textContent = state.litCount;
+      const pct = ((state.litCount / 368) * 100).toFixed(1);
+      document.getElementById('coverage-pct').textContent = `${pct}%`;
+      document.getElementById('coverage-bar').style.width = `${pct}%`;
+    }
+
+    function renderTicker() {
+      const track = document.getElementById('live-ticker');
+      const itemsHtml = state.tickerItems.map(item =>
+        `<span class="inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>${item}</span>`
+      ).join('');
+      // Duplicate for seamless marquee loop
+      track.innerHTML = itemsHtml + itemsHtml;
+    }
+
+    // --- 渲染今日成長冠軍榜 Top 3 ---
+    function renderTopSurge() {
+      const sorted = [...state.districts].sort((a, b) => b.today - a.today).slice(0, 3);
+      const container = document.getElementById('top-surge-list');
+      const medals = ['bg-amber-400 text-slate-950', 'bg-slate-200 text-slate-800', 'bg-orange-200 text-orange-900'];
+      container.innerHTML = sorted.map((d, idx) => `
+        <button type="button" data-county="${d.county}" class="surge-item w-full flex items-center justify-between p-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-100 hover:border-emerald-200 transition text-left">
+          <div class="flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-full ${medals[idx]} text-xs font-black flex items-center justify-center">${idx + 1}</span>
+            <div>
+              <div class="text-xs font-bold text-slate-900">${d.county} ${d.name}</div>
+              <div class="text-[11px] text-slate-500 tabular-nums">累計 ${formatNum(d.total)} 人</div>
+            </div>
+          </div>
+          <span class="text-xs font-black text-emerald-600 bg-emerald-100/80 px-2 py-1 rounded-lg tabular-nums">▲ +${formatNum(d.today)}</span>
+        </button>
+      `).join('');
+
+      container.querySelectorAll('.surge-item').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectCounty(btn.dataset.county);
+        });
+      });
+    }
+
+    // --- 渲染各區即時開票卡片牆 ---
+    function renderDistrictGrid() {
+      const grid = document.getElementById('district-grid');
+      const q = state.searchQuery.trim().toLowerCase();
+
+      let list = state.districts.filter(d => {
+        const matchCounty = state.selectedCounty === 'ALL' || normCounty(d.county) === normCounty(state.selectedCounty);
+        const matchSearch = !q || d.name.toLowerCase().includes(q) || d.county.toLowerCase().includes(q);
+        return matchCounty && matchSearch;
+      });
+
+      list.sort((a, b) => {
+        if (state.sortBy === 'today') return b.today - a.today;
+        if (state.sortBy === 'pct') return (b.total / b.voters) - (a.total / a.voters);
+        return b.total - a.total;
+      });
+
+      if (list.length === 0) {
+        grid.innerHTML = `<div class="col-span-full py-12 text-center text-xs text-slate-400">找不到符合條件的鄉鎮市區</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(d => {
+        const votePct = ((d.total / d.voters) * 100).toFixed(2);
+        const nextMilestone = Math.ceil((d.total + 1) / 500) * 500;
+        const progressPct = Math.min(100, Math.round(((d.total % 500) / 500) * 100)) || 100;
+        const remaining = nextMilestone - d.total;
+        const isUserHere = state.userCheckin && state.userCheckin.districtId === d.id;
+
+        return `
+          <div class="rounded-xl p-3.5 border ${isUserHere ? 'border-emerald-500 bg-emerald-50/40 ring-1 ring-emerald-400' : 'border-slate-200 bg-slate-50/60'} hover:bg-white hover:shadow-sm transition flex flex-col justify-between gap-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="text-[11px] font-semibold text-slate-500">${d.county}</div>
+                <div class="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                  <span>${d.name}</span>
+                  ${isUserHere ? '<span class="text-[10px] font-bold bg-emerald-600 text-white px-1.5 py-0.5 rounded">我的戶籍地</span>' : ''}
+                </div>
+              </div>
+              <div class="text-right">
+                <div class="text-lg font-black text-emerald-700 tabular-nums leading-tight">${formatNum(d.total)}</div>
+                <span class="inline-block text-[11px] font-bold text-emerald-600 tabular-nums">▲ 今日 +${formatNum(d.today)}</span>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-[10px] text-slate-500 mb-1 tabular-nums">
+                <span>約佔選區 ${votePct}%</span>
+                <span>距 ${formatNum(nextMilestone)} 人差 ${formatNum(remaining)}</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                <div class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: ${progressPct}%"></div>
+              </div>
+            </div>
+
+            <div class="text-[11px] text-slate-600 bg-white border border-slate-100 rounded-lg px-2.5 py-1.5 truncate" title="${d.cheer}">
+              💬 ${d.cheer}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // --- 台灣互動地圖 (D3 + TopoJSON) ---
+    let mapSvgSelection = null;
+    function getCountyTotalsMap() {
+      const map = {};
+      state.districts.forEach(d => {
+        const c = normCounty(d.county);
+        if (!map[c]) map[c] = { total: 0, today: 0 };
+        map[c].total += d.total;
+        map[c].today += d.today;
+      });
+      return map;
+    }
+
+    function getCountyColor(total) {
+      if (!total) return '#e2e8f0';
+      if (total > 15000) return '#065f46';
+      if (total > 8000) return '#059669';
+      if (total > 4000) return '#10b981';
+      if (total > 1500) return '#6ee7b7';
+      return '#d1fae5';
+    }
+
+    function updateMapColors() {
+      if (!mapSvgSelection) return;
+      const totals = getCountyTotalsMap();
+      mapSvgSelection.selectAll('.county-path')
+        .attr('fill', d => {
+          const cname = normCounty(d.properties.COUNTYNAME || d.properties.name || '');
+          return getCountyColor(totals[cname]?.total || 0);
+        })
+        .classed('selected', d => {
+          const cname = normCounty(d.properties.COUNTYNAME || d.properties.name || '');
+          return state.selectedCounty !== 'ALL' && cname === normCounty(state.selectedCounty);
+        });
+    }
+
+    async function initTaiwanMap() {
+      const urls = [
+        'https://cdn.jsdelivr.net/npm/taiwan-atlas/counties-10t.json',
+        'https://unpkg.com/taiwan-atlas/counties-10t.json'
+      ];
+      let topoData = null;
+      for (const url of urls) {
+        try {
+          const res = await fetch(url);
+          if (res.ok) {
+            topoData = await res.json();
+            break;
+          }
+        } catch (e) {
+          // try fallback
+        }
+      }
+
+      const loadingEl = document.getElementById('map-loading');
+      const svgEl = document.getElementById('taiwan-map');
+
+      if (!topoData || !topoData.objects || !topoData.objects.counties) {
+        loadingEl.innerHTML = `<span class="text-slate-500">地圖圖資暫時無法載入，請使用右側縣市下拉選單篩選。</span>`;
+        return;
+      }
+
+      loadingEl.classList.add('hidden');
+      svgEl.classList.remove('hidden');
+
+      const width = 420;
+      const height = 440;
+      const svg = d3.select('#taiwan-map')
+        .attr('viewBox', `0 0 ${width} ${height}`)
+        .attr('preserveAspectRatio', 'xMidYMid meet');
+      mapSvgSelection = svg;
+
+      const geojson = topojson.feature(topoData, topoData.objects.counties);
+      const projection = d3.geoMercator()
+        .center([120.75, 23.75])
+        .scale(6200)
+        .translate([width / 2, height / 2]);
+      const path = d3.geoPath().projection(projection);
+      const tooltip = document.getElementById('map-tooltip');
+      const container = document.getElementById('map-container');
+
+      svg.append('g')
+        .selectAll('path')
+        .data(geojson.features)
+        .enter()
+        .append('path')
+        .attr('class', 'county-path')
+        .attr('d', path)
+        .attr('stroke', '#ffffff')
+        .attr('stroke-width', 0.9)
+        .on('mousemove', (event, d) => {
+          const cname = normCounty(d.properties.COUNTYNAME || '');
+          const totals = getCountyTotalsMap();
+          const info = totals[cname] || { total: 0, today: 0 };
+          const rect = container.getBoundingClientRect();
+          tooltip.innerHTML = `
+            <div class="font-bold text-amber-300 mb-0.5">${cname}</div>
+            <div class="tabular-nums">累計：${formatNum(info.total)} 人</div>
+            <div class="text-emerald-400 tabular-nums">今日：+${formatNum(info.today)}</div>
+          `;
+          tooltip.style.left = `${Math.min(rect.width - 130, event.clientX - rect.left + 12)}px`;
+          tooltip.style.top = `${Math.max(8, event.clientY - rect.top - 18)}px`;
+          tooltip.classList.remove('hidden');
+        })
+        .on('mouseleave', () => {
+          tooltip.classList.add('hidden');
+        })
+        .on('click', (event, d) => {
+          const cname = normCounty(d.properties.COUNTYNAME || '');
+          if (state.selectedCounty === cname) {
+            selectCounty('ALL');
+          } else {
+            selectCounty(cname);
+          }
+        });
+
+      updateMapColors();
+    }
+
+    // --- 縣市篩選聯動 ---
+    function populateCountySelects() {
+      const counties = [...new Set(state.districts.map(d => d.county))];
+      const filterEl = document.getElementById('county-filter');
+      const modalCountyEl = document.getElementById('modal-county');
+
+      counties.forEach(c => {
+        filterEl.add(new Option(c, c));
+        modalCountyEl.add(new Option(c, c));
+      });
+
+      updateModalDistrictOptions();
+    }
+
+    function updateModalDistrictOptions() {
+      const county = document.getElementById('modal-county').value;
+      const distSelect = document.getElementById('modal-district');
+      distSelect.innerHTML = '';
+      state.districts
+        .filter(d => d.county === county)
+        .forEach(d => distSelect.add(new Option(d.name, d.id)));
+    }
+
+    function selectCounty(county) {
+      state.selectedCounty = county;
+      document.getElementById('county-filter').value = county;
+      const pill = document.getElementById('selected-county-pill');
+      const resetBtn = document.getElementById('reset-map-btn');
+      if (county === 'ALL') {
+        pill.classList.add('hidden');
+        resetBtn.classList.add('hidden');
+      } else {
+        pill.textContent = county;
+        pill.classList.remove('hidden');
+        resetBtn.classList.remove('hidden');
+      }
+      updateMapColors();
+      renderDistrictGrid();
+    }
+
+    // --- 報到 +1（支援真實 API 與預覽模擬）與圖卡下載 ---
+    async function handleCheckinSubmit(e) {
+      e.preventDefault();
+      const distId = document.getElementById('modal-district').value;
+      const cheer = document.getElementById('modal-cheer').value.trim();
+      const target = state.districts.find(d => d.id === distId);
+      if (!target) return;
+
+      const prevHundred = Math.floor(target.total / 500);
+
+      if (state.pendingLineCode && isProductionConfigured()) {
+        const submitBtn = e.target.querySelector('button[type="submit"]');
+        const origText = submitBtn.textContent;
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'LINE 驗證與報到中...';
+        try {
+          const res = await fetch('/api/checkin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: state.pendingLineCode, districtId: distId, cheer })
+          });
+          const data = await res.json();
+          if (res.status === 409) {
+            document.getElementById('checkin-modal').classList.add('hidden');
+            showToast(data.error || '這個 LINE 帳號已經報到過囉！');
+            return;
+          }
+          if (!res.ok) {
+            showToast(data.error || '報到失敗，請重新登入再試');
+            return;
+          }
+          target.total = data.newTotal ?? (target.total + 1);
+          target.today += 1;
+          if (cheer) target.cheer = cheer;
+          state.globalTotal += 1;
+          state.globalToday += 1;
+          state.pendingLineCode = null;
+        } catch (err) {
+          showToast('網路連線失敗，請稍後再試');
+          return;
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origText;
+        }
+      } else {
+        target.total += 1;
+        target.today += 1;
+        if (cheer) target.cheer = cheer;
+        state.globalTotal += 1;
+        state.globalToday += 1;
+      }
+      state.userCheckin = {
+        districtId: target.id,
+        county: target.county,
+        districtName: target.name,
+        rank: target.total,
+        cheer: target.cheer
+      };
+
+      state.tickerItems.unshift(`剛剛｜${target.county}${target.name} +1（第 ${formatNum(target.total)} 位報到！）`);
+      if (state.tickerItems.length > 10) state.tickerItems.pop();
+
+      document.getElementById('checkin-modal').classList.add('hidden');
+      document.getElementById('checkin-btn-text').textContent = `已報到：${target.county}${target.name}`;
+
+      renderHeaderStats();
+      renderTicker();
+      renderTopSurge();
+      renderDistrictGrid();
+      updateMapColors();
+      updateTrendChart();
+
+      if (typeof confetti === 'function') {
+        confetti({ particleCount: 70, spread: 65, origin: { y: 0.65 } });
+      }
+
+      if (Math.floor(target.total / 500) > prevHundred) {
+        showMilestone(`🎉 恭喜！${target.county}${target.name} 正式突破 ${formatNum(Math.floor(target.total / 500) * 500)} 人大關！`);
+      } else {
+        showToast(`報到成功！你是${target.county}${target.name}第 ${formatNum(target.total)} 位台派`);
+      }
+
+      // Open share card modal right after check-in
+      openShareModal();
+    }
+
+    function openShareModal() {
+      const target = state.userCheckin
+        ? state.districts.find(d => d.id === state.userCheckin.districtId)
+        : [...state.districts].sort((a, b) => b.today - a.today)[0];
+
+      document.getElementById('card-main-stat').textContent = `${formatNum(state.globalTotal)} 人`;
+      if (state.userCheckin) {
+        document.getElementById('card-subtitle').textContent = `我是 ${target.county}${target.name} 第 ${formatNum(state.userCheckin.rank)} 位報到的台派！`;
+      } else {
+        document.getElementById('card-subtitle').textContent = '全台累計已集結';
+      }
+      document.getElementById('card-highlight').textContent = `🔥 ${target.county}${target.name}｜累計 ${formatNum(target.total)} 人（今日 +${formatNum(target.today)}）`;
+      document.getElementById('card-quote').textContent = `「${target.cheer}」`;
+      document.getElementById('share-modal').classList.remove('hidden');
+    }
+
+    function copyThreadsText() {
+      const target = state.userCheckin
+        ? state.districts.find(d => d.id === state.userCheckin.districtId)
+        : [...state.districts].sort((a, b) => b.today - a.today)[0];
+      const text = state.userCheckin
+        ? `我在「厝邊頭尾 +1」完成報到了！我是${target.county}${target.name}第 ${formatNum(state.userCheckin.rank)} 位台派 🇹🇼\n目前我們這區已經集結 ${formatNum(target.total)} 人（今日 +${formatNum(target.today)}），同區的鄰居快來點亮地圖！`
+        : `全台台派即時開票已經集結 ${formatNum(state.globalTotal)} 人！${target.county}${target.name}目前累計 ${formatNum(target.total)} 人，快來看看你這區有多少自己人！`;
+
+      const done = () => {
+        document.getElementById('copy-btn-label').textContent = '已複製！去 Threads 貼上';
+        setTimeout(() => {
+          document.getElementById('copy-btn-label').textContent = '複製 Threads 文案';
+        }, 2200);
+      };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+      } else {
+        fallbackCopy(text, done);
+      }
+    }
+
+    function fallbackCopy(text, cb) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      cb();
+    }
+
+    function downloadCardPng() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 900;
+      canvas.height = 520;
+      const ctx = canvas.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, 900, 520);
+      grad.addColorStop(0, '#0f172a');
+      grad.addColorStop(1, '#064e3b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 900, 520);
+
+      ctx.fillStyle = '#34d399';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.fillText('厝邊頭尾 +1｜全台台派開票戰報', 56, 76);
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '24px sans-serif';
+      ctx.fillText(document.getElementById('card-subtitle').textContent, 56, 140);
+
+      ctx.fillStyle = '#10b981';
+      ctx.font = '900 72px sans-serif';
+      ctx.fillText(`${formatNum(state.globalTotal)} 人`, 56, 232);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      ctx.fillRect(56, 280, 788, 170);
+
+      ctx.fillStyle = '#fcd34d';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.fillText(document.getElementById('card-highlight').textContent, 84, 342);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '24px sans-serif';
+      ctx.fillText(document.getElementById('card-quote').textContent, 84, 405);
+
+      const link = document.createElement('a');
+      link.download = 'taiwan-plus1-report.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('已下載戰報圖卡 PNG！');
+    }
+
+    // --- 即時開票模擬引擎 ---
+    let simTimer = null;
+    function startSimulation() {
+      clearInterval(simTimer);
+      simTimer = setInterval(() => {
+        if (!state.simEnabled) return;
+        const idx = Math.floor(Math.random() * state.districts.length);
+        const d = state.districts[idx];
+        const prevMilestone = Math.floor(d.total / 500);
+        d.total += 1;
+        d.today += 1;
+        state.globalTotal += 1;
+        state.globalToday += 1;
+
+        if (Math.floor(d.total / 500) > prevMilestone) {
+          const m = Math.floor(d.total / 500) * 500;
+          state.tickerItems.unshift(`🎉 剛剛｜${d.county}${d.name} 突破 ${formatNum(m)} 人大關！`);
+        } else {
+          state.tickerItems.unshift(`剛剛｜${d.county}${d.name} +1（累計 ${formatNum(d.total)} 人）`);
+        }
+        if (state.tickerItems.length > 10) state.tickerItems.pop();
+
+        renderHeaderStats();
+        renderTicker();
+        renderTopSurge();
+        renderDistrictGrid();
+        updateMapColors();
+        updateTrendChart();
+      }, 3800);
+    }
+
+    // --- 2028 總統大選倒數計時 ---
+    let countdownTimer = null;
+    function startElectionCountdown() {
+      clearInterval(countdownTimer);
+      const targetTime = new Date('2028-01-15T08:00:00+08:00').getTime();
+      const update = () => {
+        const diff = Math.max(0, targetTime - Date.now());
+        const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+        const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+        const mins = Math.floor((diff / (1000 * 60)) % 60);
+        const secs = Math.floor((diff / 1000) % 60);
+        document.getElementById('cd-days').textContent = String(days);
+        document.getElementById('cd-hours').textContent = String(hours).padStart(2, '0');
+        document.getElementById('cd-mins').textContent = String(mins).padStart(2, '0');
+        document.getElementById('cd-secs').textContent = String(secs).padStart(2, '0');
+      };
+      update();
+      countdownTimer = setInterval(update, 1000);
+    }
+
+    async function loadLiveStatsFromServer() {
+      try {
+        const res = await fetch('/api/stats');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!Array.isArray(data.districts) || data.districts.length === 0) return;
+        data.districts.forEach(row => {
+          const d = state.districts.find(item => item.id === row.district_id);
+          if (d) {
+            d.total = row.total_count ?? d.total;
+            d.today = row.today_count ?? d.today;
+            if (row.latest_cheer) d.cheer = row.latest_cheer;
+          }
+        });
+        state.globalTotal = state.districts.reduce((acc, d) => acc + d.total, 0);
+        state.globalToday = state.districts.reduce((acc, d) => acc + d.today, 0);
+        renderHeaderStats();
+        renderTopSurge();
+        renderDistrictGrid();
+        updateMapColors();
+        updateTrendChart();
+      } catch (e) {
+        // Fallback to demo data in offline/preview environments
+      }
+    }
+
+    function handleLineOAuthReturn() {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get('code');
+      if (code && isProductionConfigured()) {
+        state.pendingLineCode = code;
+        window.history.replaceState({}, document.title, window.location.pathname);
+        document.getElementById('checkin-modal').classList.remove('hidden');
+        showToast('LINE 登入成功！請選擇你的戶籍地完成 +1');
+      }
+    }
+
+    // --- Event Listeners ---
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) lucide.createIcons();
+      startElectionCountdown();
+      populateCountySelects();
+      renderHeaderStats();
+      renderTicker();
+      renderTopSurge();
+      renderDistrictGrid();
+      initTrendChart();
+      initTaiwanMap();
+      loadLiveStatsFromServer();
+      handleLineOAuthReturn();
+      if (!isProductionConfigured()) startSimulation();
+
+      document.getElementById('search-input').addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderDistrictGrid();
+      });
+      document.getElementById('county-filter').addEventListener('change', (e) => {
+        selectCounty(e.target.value);
+      });
+      document.getElementById('sort-select').addEventListener('change', (e) => {
+        state.sortBy = e.target.value;
+        renderDistrictGrid();
+      });
+      document.getElementById('reset-map-btn').addEventListener('click', () => selectCounty('ALL'));
+
+      document.getElementById('toggle-sim-btn').addEventListener('click', () => {
+        state.simEnabled = !state.simEnabled;
+        document.getElementById('sim-label').textContent = state.simEnabled ? '即時模擬：開' : '即時模擬：關';
+        document.getElementById('sim-indicator').className = state.simEnabled ? 'w-2 h-2 rounded-full bg-emerald-400' : 'w-2 h-2 rounded-full bg-slate-500';
+      });
+
+      document.getElementById('open-checkin-btn').addEventListener('click', () => {
+        if (isProductionConfigured() && !state.pendingLineCode) {
+          const stateStr = Math.random().toString(36).slice(2, 12);
+          const lineAuthUrl = `https://access.line.me/oauth2/v2.1/authorize?response_type=code&client_id=${encodeURIComponent(LINE_CHANNEL_ID)}&redirect_uri=${encodeURIComponent(window.location.origin)}&state=${stateStr}&scope=openid`;
+          window.location.href = lineAuthUrl;
+          return;
+        }
+        document.getElementById('checkin-modal').classList.remove('hidden');
+      });
+      document.getElementById('close-checkin-modal').addEventListener('click', () => {
+        document.getElementById('checkin-modal').classList.add('hidden');
+      });
+      document.getElementById('modal-county').addEventListener('change', updateModalDistrictOptions);
+      document.getElementById('checkin-form').addEventListener('submit', handleCheckinSubmit);
+
+      document.getElementById('open-share-btn').addEventListener('click', openShareModal);
+      document.getElementById('close-share-modal').addEventListener('click', () => {
+        document.getElementById('share-modal').classList.add('hidden');
+      });
+      document.getElementById('copy-threads-btn').addEventListener('click', copyThreadsText);
+      document.getElementById('download-card-btn').addEventListener('click', downloadCardPng);
+    });
+  </script>
+</body>
 </html>
